@@ -1,0 +1,63 @@
+# يبني المود تلقائياً عند كل push وينشئ Release يضم ملف jar الجاهز
+# Forge 1.20.1 — قالب MDK الرسمي (FG7 + renamer): الجرة الصالحة للتشغيل من مهمة renameJar
+name: Build Mod
+
+on: [push, workflow_dispatch]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: microsoft
+          java-version: '17'
+
+      - name: Check required libs (مكتبات القوالب)
+        run: |
+          MISSING=""
+          echo "المكتبات تُسحب تلقائياً وقت البناء من Curse Maven (curse.maven) — لا حاجة لمجلد libs/"
+
+      - name: Build with official Gradle wrapper (من القالب MDK كما هو)
+        run: |
+          chmod +x ./gradlew
+          ./gradlew build renameJarJar --stacktrace
+
+      - name: Upload JAR artifact (backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: jar-${{ github.run_number }}
+          if-no-files-found: ignore
+          path: |
+            build/libs/*.jar
+            !build/libs/*-unobfuscated.jar
+            !build/libs/*-all.jar
+            !build/libs/*-sources.jar
+            !build/libs/*-javadoc.jar
+
+      - name: Publish release with JAR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.0"
+          FILES=$(ls build/libs/*.jar 2>/dev/null | grep -v -- '-unobfuscated' | grep -v -- '-all' | grep -v -- '-sources' | grep -v -- '-javadoc' || true)
+          if [ -z "$FILES" ]; then
+            echo "No distributable JAR found in build/libs:"
+            ls -la build/libs || true
+            exit 1
+          fi
+          if [ -z "$TAG" ]; then
+            echo "TAG is empty — refusing to publish a release with a blank tag name"
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes --cleanup-tag || true
+          fi
+          gh release create "$TAG" $FILES --target "$GITHUB_SHA" --title $'hdyrgutr v1.0.0' --notes $'بناء تلقائي للمود hdyrgutr (mod id: hdyrgutr)\n\nضع ملف jar داخل مجلد mods مع Forge 1.20.1 (47.4.32 أو أحدث).\nالمود الأصلي (Yujian Craft / God Wand) مضمَّن داخل الجرة تلقائياً (Jar-in-Jar) — لا حاجة لملفات إضافية في mods.'
